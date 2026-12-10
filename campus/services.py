@@ -1,5 +1,6 @@
 """Business operations live here; routes should not duplicate these workflows."""
 import csv
+import gc
 import json
 import os
 import re
@@ -64,6 +65,7 @@ def create_attendance_session(faculty, form):
     db.session.add(session)
     db.session.commit()
     return session
+
 
 def mark_attendance(student, token, latitude, longitude, accuracy=None):
     session = AttendanceSession.query.filter_by(token=token, active=True).first()
@@ -295,6 +297,8 @@ def _parse_slot_times(slot_label):
     if 1 <= eh <= 5:
         eh += 12
     return f"{sh:02d}:{sm:02d}", f"{eh:02d}:{em:02d}"
+
+
 def _parse_timetable_raw_text(full_text):
     """Shared offline parser for extracted text from CIT PDFs or OCR'd timetable images."""
     sem_match = re.search(r"Semester\s*:\s*([IVX0-9]+)", full_text, re.I)
@@ -362,6 +366,36 @@ def _parse_timetable_raw_text(full_text):
     }, None
 
 
+_OFFLINE_OCR_ENGINE = None
+
+
+def _get_low_ram_ocr():
+    global _OFFLINE_OCR_ENGINE
+    if _OFFLINE_OCR_ENGINE is None:
+        from rapidocr_onnxruntime import RapidOCR
+        _OFFLINE_OCR_ENGINE = RapidOCR(use_cls=False)
+    return _OFFLINE_OCR_ENGINE
+
+
+def _shrink_image_for_ocr(image_bytes: bytes, max_width: int = 900) -> bytes:
+    """Downscales large timetable images to grayscale JPEG so RapidOCR stays under Render's 512MB RAM."""
+    try:
+        from PIL import Image
+        img = Image.open(BytesIO(image_bytes)).convert("L")
+        if img.width > max_width:
+            ratio = max_width / float(img.width)
+            img = img.resize((max_width, int(img.height * ratio)), Image.Resampling.LANCZOS)
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        data = buf.getvalue()
+        img.close()
+        del img, buf
+        gc.collect()
+        return data
+    except Exception:
+        return image_bytes
+
+
 def _extract_timetable_offline(ext, file_bytes):
     """Zero-API-key local extractor for both PDFs and Images (.png/.jpg/.webp)."""
     if ext == ".pdf":
@@ -377,15 +411,23 @@ def _extract_timetable_offline(ext, file_bytes):
 
     # Image OCR path (.png, .jpg, .jpeg, .webp)
     try:
-        from rapidocr_onnxruntime import RapidOCR
         import numpy as np
         from PIL import Image
     except ImportError:
         return None, "Run 'pip install rapidocr-onnxruntime pillow' to enable offline image timetable parsing."
 
-    img = Image.open(BytesIO(file_bytes)).convert("RGB")
-    ocr = RapidOCR()
-    result, _ = ocr(np.array(img))
+    small_bytes = _shrink_image_for_ocr(file_bytes, max_width=900)
+    img = Image.open(BytesIO(small_bytes)).convert("RGB")
+    arr = np.array(img)
+    img.close()
+    del img, small_bytes
+    gc.collect()
+
+    ocr = _get_low_ram_ocr()
+    result, _ = ocr(arr)
+    del arr
+    gc.collect()
+
     if not result:
         return None, "No readable text detected in the uploaded timetable image."
 
@@ -396,7 +438,7 @@ def _extract_timetable_offline(ext, file_bytes):
         x_left = min(pt[0] for pt in box)
         placed = False
         for row in lines_by_y:
-            if abs(row["y"] - y_center) < 18:
+            if abs(row["y"] - y_center) < 14:
                 row["items"].append((x_left, text))
                 placed = True
                 break
@@ -409,27 +451,6 @@ def _extract_timetable_offline(ext, file_bytes):
         for r in lines_by_y
     )
     return _parse_timetable_raw_text(reconstructed)
-
-
-import gc
-import io
-
-def _shrink_image_for_ocr(image_bytes: bytes, max_width: int = 1200) -> bytes:
-    try:
-        from PIL import Image
-        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        if img.width > max_width:
-            ratio = max_width / float(img.width)
-            img = img.resize((max_width, int(img.height * ratio)), Image.Resampling.LANCZOS)
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=85)
-        data = buf.getvalue()
-        img.close()
-        del img, buf
-        gc.collect()
-        return data
-    except Exception:
-        return image_bytes
 
 
 def _extract_timetable_via_gemini(filename, file_bytes, department):
@@ -485,19 +506,9 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
         except ImportError:
             pass
 
-        if os.environ.get("RENDER") and ext in (".png", ".jpg", ".jpeg", ".webp", ".pdf"):
-         return [], "On Render Free tier (512MB RAM), please upload your timetable as an .xlsx or .csv file to prevent memory crashes."
-
     res = _extract_timetable_offline(ext, file_bytes)
     gc.collect()
     return res
-
-    res = _extract_timetable_offline(ext, file_bytes)
-    gc.collect()
-    return res
-
-
-
 
 
 def _publish_timetable_announcement(department, semester, section, wef, slot_count, author_name):
