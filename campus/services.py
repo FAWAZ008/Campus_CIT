@@ -490,7 +490,7 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
         client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
 
         # Build candidate list starting with standard Flash models + any generateContent models on this key
-        candidates = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"]
+        candidates = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"]
         try:
             for m in client.models.list():
                 name = getattr(m, "name", "").replace("models/", "")
