@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}User Approvals | CampusCIT{% endblock %}
+{% block heading %}Institutional Account Approvals & Directory{% endblock %}
+{% block breadcrumb %}User Approvals{% endblock %}
+{% block content %}
+
+<div class="panel">
+  <div class="panel-head">
+    <h3>Pending Approval Requests ({{ pending_users|length }})</h3>
+    <span class="pill {{ 'urgent' if pending_users else 'live' }}">
+      {{ pending_users|length ~ ' Awaiting Action' if pending_users else 'All Requests Cleared' }}
+    </span>
+  </div>
+
+  {% if pending_users %}
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>College Email ID</th>
+          <th>Role</th>
+          <th>Department & Class</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in pending_users %}
+        <tr>
+          <td><strong>{{ u.name }}</strong></td>
+          <td><code>{{ u.email }}</code></td>
+          <td>{{ u.role.replace('_', ' ')|title }}</td>
+          <td>
+            {{ u.department or '—' }}
+            {% if u.role == 'student' %}
+              · {{ u.semester }} Sem Sec {{ u.section }}
+            {% endif %}
+          </td>
+          <td style="display: flex; gap: 8px;">
+            <form method="post" action="{{ url_for('main.approve_user', user_id=u.id) }}">
+              <button class="btn primary" type="submit" style="padding: 5px 12px;">Approve</button>
+            </form>
+            <form method="post" action="{{ url_for('main.reject_user', user_id=u.id) }}">
+              <button class="btn-logout" type="submit">Reject</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="empty-state">
+      <b>No pending account requests.</b>
+      <small>New faculty, HOD, and student registrations using @cambridge.edu.in will appear here for approval.</small>
+    </div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <h3>Approved Campus Accounts ({{ active_users|length }})</h3>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email ID</th>
+        <th>Role</th>
+        <th>Department</th>
+        <th>Class</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in active_users %}
+      <tr>
+        <td><strong>{{ u.name }}</strong></td>
+        <td>{{ u.email }}</td>
+        <td>{{ u.role.replace('_', ' ')|title }}</td>
+        <td>{{ u.department or 'Institute-wide' }}</td>
+        <td>{{ (u.semester ~ ' Sec ' ~ u.section) if u.role == 'student' else '—' }}</td>
+        <td><span class="pill live">Approved</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

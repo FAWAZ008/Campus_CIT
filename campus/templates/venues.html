@@ -1,0 +1,452 @@
+{% extends "base.html" %}
+{% block title %}Venues & Classrooms | CampusCIT{% endblock %}
+{% block heading %}Campus Venues, Occupancy & Booking{% endblock %}
+{% block breadcrumb %}Venues & Classrooms{% endblock %}
+{% block content %}
+
+<style>
+  .venue-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+  }
+  .filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .filter-btn {
+    border: 1px solid var(--border, #cbd5e1);
+    background: #f8fafc;
+    color: #334155;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .filter-btn.active,
+  .filter-btn:hover {
+    background: var(--cit-navy, #0f2942);
+    color: #ffffff;
+    border-color: var(--cit-navy, #0f2942);
+  }
+  .venue-search {
+    min-width: 220px;
+    padding: 7px 12px;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .venue-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+  }
+  .venue-card {
+    background: var(--card, #ffffff);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 12px;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+  }
+  .venue-card:hover {
+    box-shadow: 0 6px 18px rgba(15, 41, 66, 0.08);
+    transform: translateY(-1px);
+  }
+  .venue-card.is-live {
+    border-left: 4px solid #dc2626;
+  }
+  .venue-card.is-booked {
+    border-left: 4px solid #d97706;
+  }
+  .venue-card.is-free {
+    border-left: 4px solid #16a34a;
+  }
+  .venue-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .venue-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+    color: #64748b;
+  }
+  .venue-schedule-drawer summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--cit-navy, #0f2942);
+    padding: 6px 10px;
+    background: #f8fafc;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 8px;
+    list-style: none;
+  }
+  .venue-schedule-drawer summary::-webkit-details-marker {
+    display: none;
+  }
+  .venue-slot-list {
+    margin-top: 8px;
+    max-height: 170px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-right: 4px;
+  }
+  .venue-slot-item {
+    font-size: 12px;
+    background: #f1f5f9;
+    padding: 5px 8px;
+    border-radius: 6px;
+    line-height: 1.35;
+  }
+  .venue-layout {
+    display: grid;
+    grid-template-columns: {% if current_user.role in ('faculty', 'hod', 'hod_assistant', 'admin') %}340px 1fr{% else %}1fr{% endif %};
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .venue-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+{% set ns = namespace(occupied_now=0, timetable_booked=0, free_all=0) %}
+{% for v in venues %}
+  {% if live_by_venue.get(v.id) %}
+    {% set ns.occupied_now = ns.occupied_now + 1 %}
+  {% elif bookings_by_venue.get(v.id) %}
+    {% set ns.timetable_booked = ns.timetable_booked + 1 %}
+  {% else %}
+    {% set ns.free_all = ns.free_all + 1 %}
+  {% endif %}
+{% endfor %}
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-label">Total Campus Venues</div>
+    <div class="stat-value">{{ venues|length }}</div>
+    <div class="stat-sub">DKM & SMV Academic Blocks</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Occupied Right Now</div>
+    <div class="stat-value">{{ ns.occupied_now }}</div>
+    <div class="stat-sub">Live lecture/lab in progress</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Timetable Reserved</div>
+    <div class="stat-value">{{ ns.timetable_booked }}</div>
+    <div class="stat-sub">Locked by weekly master schedule</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Unassigned / Open</div>
+    <div class="stat-value">{{ ns.free_all }}</div>
+    <div class="stat-sub">Available all week for booking</div>
+  </div>
+</div>
+
+<div class="venue-layout">
+  {% if current_user.role in ('faculty', 'hod', 'hod_assistant', 'admin') %}
+  <div class="panel" id="booking-panel" style="position: sticky; top: 18px;">
+    <div class="panel-head">
+      <h3>Reserve a Venue Slot</h3>
+    </div>
+    <p class="muted" style="font-size: 13px; margin-bottom: 14px;">
+      Timetable rooms are locked automatically during scheduled periods. Book any open slot below.
+    </p>
+    <form method="post">
+      <label>Classroom / Lab / Seminar Hall
+        <select name="venue_id" id="booking-venue-select" required>
+          {% for v in venues %}
+            <option value="{{ v.id }}">{{ v.block }} Block – {{ v.name }} ({{ v.floor }} Floor)</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <label>Department
+          <select name="department" required>
+            {% for block, depts in departments.items() %}
+              {% for d in depts %}
+                <option value="{{ d }}" {% if d == current_user.department %}selected{% endif %}>{{ d }}</option>
+              {% endfor %}
+            {% endfor %}
+          </select>
+        </label>
+
+        <label>Sem & Section
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+            <select name="semester" required>
+              <option value="1st">1st</option>
+              <option value="3rd">3rd</option>
+              <option value="5th" selected>5th</option>
+              <option value="7th">7th</option>
+            </select>
+            <select name="section" required>
+              <option value="A">Sec A</option>
+              <option value="B">Sec B</option>
+              <option value="C">Sec C</option>
+              <option value="D">Sec D</option>
+            </select>
+          </div>
+        </label>
+      </div>
+
+      <label>Day of Week
+        <select name="day_of_week" required>
+          <option value="0">Monday</option>
+          <option value="1">Tuesday</option>
+          <option value="2">Wednesday</option>
+          <option value="3">Thursday</option>
+          <option value="4">Friday</option>
+          <option value="5">Saturday</option>
+        </select>
+      </label>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <label>Start Time
+          <input type="time" name="start_time" value="16:00" required>
+        </label>
+        <label>End Time
+          <input type="time" name="end_time" value="17:00" required>
+        </label>
+      </div>
+
+      <label>Event / Class Title
+        <input type="text" name="subject" placeholder="e.g., Remedial Class / Workshop" required>
+      </label>
+
+      <button class="btn primary full" type="submit">Confirm Venue Booking</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div>
+    <div class="venue-toolbar">
+      <div class="filter-pills">
+        <button type="button" class="filter-btn active" data-block="ALL" onclick="setBlockFilter('ALL', this)">All Blocks ({{ venues|length }})</button>
+        <button type="button" class="filter-btn" data-block="SMV" onclick="setBlockFilter('SMV', this)">SMV Block</button>
+        <button type="button" class="filter-btn" data-block="DKM" onclick="setBlockFilter('DKM', this)">DKM Block</button>
+        <button type="button" class="filter-btn" data-status="BOOKED" onclick="toggleBookedFilter(this)">Booked Only</button>
+        <button type="button" class="filter-btn" data-status="FREE" onclick="toggleFreeFilter(this)">Available Now</button>
+      </div>
+      <input type="text" id="venue-search-input" class="venue-search" placeholder="Search room, lab, floor..." oninput="applyVenueFilters()">
+    </div>
+
+    <div class="venue-cards-grid" id="venue-cards-grid">
+      {% for v in venues %}
+      {% set live_entry = live_by_venue.get(v.id) %}
+      {% set slot_list = bookings_by_venue.get(v.id, []) %}
+      {% set status_key = 'LIVE' if live_entry else ('BOOKED' if slot_list else 'FREE') %}
+      {% set radius_val = 50 if 'LIBRARY' in v.name.upper() else (20 if 'LAB' in v.name.upper() else 15) %}
+
+      <div class="venue-card {% if live_entry %}is-live{% elif slot_list %}is-booked{% else %}is-free{% endif %}"
+           data-block="{{ v.block }}"
+           data-status="{{ status_key }}"
+           data-search="{{ (v.block ~ ' ' ~ v.name ~ ' ' ~ v.floor)|lower }}">
+        <div>
+          <div class="venue-card-top">
+            <div>
+              <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: #64748b; text-transform: uppercase;">
+                {{ v.block }} Block · {{ v.floor }} Floor
+              </span>
+              <h4 style="margin: 2px 0 4px 0; font-size: 16px;">{{ v.name }}</h4>
+            </div>
+
+            {% if live_entry %}
+              <span class="pill live">Occupied Now</span>
+            {% elif slot_list %}
+              <span class="pill" style="background: #FEF3C7; color: #92400E;">{{ slot_list|length }} Slots/Wk</span>
+            {% else %}
+              <span class="pill" style="background: #DCFCE7; color: #166534;">Available</span>
+            {% endif %}
+          </div>
+
+          <div class="venue-meta">
+            <span>👥 {% if v.capacity %}{{ v.capacity }} Seats{% else %}Open Area{% endif %}</span>
+            <span>📍 {{ radius_val }}m QR Geofence</span>
+          </div>
+
+          {% if live_entry %}
+          <div style="margin-top: 8px; padding: 7px 10px; background: #FEF2F2; border-radius: 8px; font-size: 12.5px; color: #991B1B;">
+            <strong>Live:</strong> {{ live_entry.subject }} ({{ live_entry.department }} {{ live_entry.semester }} Sec {{ live_entry.section }}) · Ends {{ live_entry.end_time }}
+          </div>
+          {% endif %}
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          {% if slot_list %}
+          <details class="venue-schedule-drawer">
+            <summary>View {{ slot_list|length }} Weekly Bookings ▾</summary>
+            <div class="venue-slot-list">
+              {% for b in slot_list %}
+              <div class="venue-slot-item">
+                <strong>{{ b.day_name[:3] }} {{ b.start_time }}–{{ b.end_time }}</strong> ·
+                {{ b.department }} {{ b.semester }} Sec {{ b.section }}<br>
+                <span class="muted">{{ b.subject }} ({{ b.faculty_name }})</span>
+              </div>
+              {% endfor %}
+            </div>
+          </details>
+                    {% if slot_list %}
+          <details class="venue-schedule-drawer">
+            <summary>View {{ slot_list|length }} Weekly Bookings ▾</summary>
+            <div class="venue-slot-list">
+              {% for b in slot_list %}
+              <div class="venue-slot-item">
+                <strong>{{ b.day_name[:3] }} {{ b.start_time }}–{{ b.end_time }}</strong> ·
+                {{ b.department }} {{ b.semester }} Sec {{ b.section }}<br>
+                <span class="muted">{{ b.subject }} ({{ b.faculty_name }})</span>
+              </div>
+              {% endfor %}
+            </div>
+          </details>
+          {% else %}
+          <div style="font-size: 12px; color: #64748b; padding: 4px 0;">
+            No recurring classes assigned this week.
+          </div>
+          {% endif %}
+
+          <!-- REPLACE THE OLD SINGLE "Book This Venue" BUTTON BLOCK RIGHT HERE -->
+          {% if current_user.role in ('faculty', 'hod', 'hod_assistant', 'admin') %}
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+            <button type="button" class="btn secondary" style="padding: 6px 8px; font-size: 12px;"
+                    onclick="selectVenueForBooking('{{ v.id }}')">
+              Book Room →
+            </button>
+            <button type="button" class="btn secondary" style="padding: 6px 8px; font-size: 12px;"
+                    onclick="calibrateVenueGPS('{{ v.id }}', '{{ v.name }}')">
+              {% if v.latitude %}Update GPS ✓{% else %}Set GPS Pin{% endif %}
+            </button>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+          {% else %}
+          <div style="font-size: 12px; color: #64748b; padding: 4px 0;">
+            No recurring classes assigned this week.
+          </div>
+          {% endif %}
+
+          {% if current_user.role in ('faculty', 'hod', 'hod_assistant', 'admin') %}
+          <button type="button" class="btn secondary full" style="padding: 6px 10px; font-size: 12.5px;"
+                  onclick="selectVenueForBooking('{{ v.id }}')">
+            Book This Venue →
+          </button>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<script>
+  let activeBlock = 'ALL';
+  let statusFilter = 'ALL';
+
+  function setBlockFilter(block, btn) {
+    activeBlock = block;
+    document.querySelectorAll('.filter-btn[data-block]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    applyVenueFilters();
+  }
+
+  function toggleBookedFilter(btn) {
+    statusFilter = (statusFilter === 'BOOKED') ? 'ALL' : 'BOOKED';
+    document.querySelectorAll('.filter-btn[data-status]').forEach(b => b.classList.remove('active'));
+    if (statusFilter === 'BOOKED') btn.classList.add('active');
+    applyVenueFilters();
+  }
+
+  function toggleFreeFilter(btn) {
+    statusFilter = (statusFilter === 'FREE') ? 'ALL' : 'FREE';
+    document.querySelectorAll('.filter-btn[data-status]').forEach(b => b.classList.remove('active'));
+    if (statusFilter === 'FREE') btn.classList.add('active');
+    applyVenueFilters();
+  }
+
+  function applyVenueFilters() {
+    const query = (document.getElementById('venue-search-input').value || '').toLowerCase().trim();
+    document.querySelectorAll('.venue-card').forEach(card => {
+      const cardBlock = card.getAttribute('data-block');
+      const cardStatus = card.getAttribute('data-status');
+      const cardSearch = card.getAttribute('data-search');
+
+      const blockMatch = (activeBlock === 'ALL' || cardBlock === activeBlock);
+      const searchMatch = (!query || cardSearch.includes(query));
+      let statusMatch = true;
+      if (statusFilter === 'BOOKED') {
+        statusMatch = (cardStatus === 'BOOKED' || cardStatus === 'LIVE');
+      } else if (statusFilter === 'FREE') {
+        statusMatch = (cardStatus !== 'LIVE');
+      }
+
+      card.style.display = (blockMatch && searchMatch && statusMatch) ? 'flex' : 'none';
+    });
+  }
+
+  function selectVenueForBooking(venueId) {
+    const sel = document.getElementById('booking-venue-select');
+    if (sel) {
+      sel.value = venueId;
+      sel.focus();
+      document.getElementById('booking-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+    function calibrateVenueGPS(venueId, venueName) {
+    if (!navigator.geolocation) {
+      alert('Geolocation is not supported on this device.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = `/venues/calibrate/${venueId}`;
+
+        const latIn = document.createElement('input');
+        latIn.type = 'hidden';
+        latIn.name = 'latitude';
+        latIn.value = pos.coords.latitude;
+
+        const lonIn = document.createElement('input');
+        lonIn.type = 'hidden';
+        lonIn.name = 'longitude';
+        lonIn.value = pos.coords.longitude;
+
+        form.appendChild(latIn);
+        form.appendChild(lonIn);
+        document.body.appendChild(form);
+        form.submit();
+      },
+      function (err) {
+        alert('Could not fetch GPS: ' + err.message);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+</script>
+{% endblock %}

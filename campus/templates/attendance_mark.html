@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Mark Attendance | CampusCIT{% endblock %}
+{% block heading %}Geofenced Attendance Verification{% endblock %}
+{% block breadcrumb %}Mark Attendance{% endblock %}
+{% block content %}
+
+<div class="panel" style="max-width: 540px; margin: 0 auto;">
+  <div class="panel-head">
+    <h3>{{ session.subject }}</h3>
+    <span class="pill">{{ session.radius_m }}m Radius</span>
+  </div>
+
+  <p class="muted" style="margin-bottom: 14px;">
+    <strong>Class:</strong> {{ session.department }} · {{ session.semester }} Sem · Section {{ session.section }}<br>
+    <strong>Venue:</strong> {{ session.venue.block }} Block – {{ session.venue.name }}<br>
+    <strong>Faculty:</strong> {{ session.faculty.name }}
+  </p>
+
+  <div id="gps-status" style="padding: 12px; border-radius: 8px; background: #F1F5F9; margin-bottom: 14px; font-size: 13.5px;">
+    Requesting high-accuracy indoor GPS lock...
+  </div>
+
+  <form method="post" id="attendance-form">
+    <input type="hidden" name="latitude" id="lat-input">
+    <input type="hidden" name="longitude" id="lon-input">
+    <input type="hidden" name="accuracy" id="acc-input">
+
+    <div style="display: flex; gap: 10px;">
+      <button type="button" class="btn secondary" onclick="fetchFreshLocation()">Refresh GPS</button>
+      <button type="submit" class="btn primary" id="submit-btn" style="flex: 1;" disabled>Verify & Mark Present</button>
+    </div>
+  </form>
+</div>
+
+<script>
+  function fetchFreshLocation() {
+    const statusBox = document.getElementById('gps-status');
+    const submitBtn = document.getElementById('submit-btn');
+    submitBtn.disabled = true;
+    statusBox.style.background = '#F1F5F9';
+    statusBox.style.color = '#334155';
+    statusBox.innerHTML = 'Acquiring fresh GPS coordinates... Please stand inside the classroom.';
+
+    if (!navigator.geolocation) {
+      statusBox.style.background = '#FEF2F2';
+      statusBox.style.color = '#991B1B';
+      statusBox.innerHTML = 'Geolocation is not supported by this browser.';
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const acc = pos.coords.accuracy;
+
+        document.getElementById('lat-input').value = lat;
+        document.getElementById('lon-input').value = lon;
+        document.getElementById('acc-input').value = acc;
+
+        statusBox.style.background = '#DCFCE7';
+        statusBox.style.color = '#166534';
+        statusBox.innerHTML =
+          `<strong>GPS Locked:</strong> ${lat.toFixed(6)}, ${lon.toFixed(6)} ` +
+          `<br><small>Device accuracy: ±${Math.round(acc)} meters</small>`;
+        submitBtn.disabled = false;
+      },
+      function (err) {
+        statusBox.style.background = '#FEF2F2';
+        statusBox.style.color = '#991B1B';
+        statusBox.innerHTML = `Location error (${err.message}). Enable Precise Location in browser/phone settings and tap Refresh GPS.`;
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0
+      }
+    );
+  }
+
+  document.addEventListener('DOMContentLoaded', fetchFreshLocation);
+</script>
+{% endblock %}

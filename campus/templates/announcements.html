@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Circulars & Notices | CampusCIT{% endblock %}
+{% block heading %}Official Circulars & Department Notices{% endblock %}
+{% block breadcrumb %}Circulars & Notices{% endblock %}
+{% block content %}
+
+<div class="{{ 'content-grid' if current_user.role in ['admin','faculty','hod','hod_assistant'] else '' }}">
+  {% if current_user.role in ['admin','faculty','hod','hod_assistant'] %}
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Publish New Circular</h3>
+    </div>
+    <form method="post">
+      <label>Notice Title
+        <input type="text" name="title" placeholder="e.g., Internal Assessment Schedule / Lab Reschedule" required>
+      </label>
+
+      <label>Target Audience Scope
+        <select name="audience_type" id="audience-type" onchange="toggleAudienceValue()" required>
+          <option value="Institute">Entire Institute (All Blocks)</option>
+          <option value="Department">Specific Department (e.g., ISE, CSE, Basic Science)</option>
+          <option value="Semester">Specific Semester (e.g., 1st, 3rd, 5th, 7th)</option>
+          <option value="Section">Specific Section (e.g., A, B, C)</option>
+        </select>
+      </label>
+
+      <label id="audience-val-wrap" style="display: none;">Target Value
+        <input type="text" name="audience_value" id="audience-value" placeholder="Enter Department, Semester, or Section">
+      </label>
+
+      <label>Priority Level
+        <select name="priority" required>
+          <option value="Normal">Normal</option>
+          <option value="Important">Important</option>
+          <option value="Urgent">Urgent</option>
+        </select>
+      </label>
+
+      <label>Circular Message
+        <textarea name="body" rows="4" placeholder="Enter circular details, venue, and instructions..." required></textarea>
+      </label>
+
+      <button class="btn primary full" type="submit">Publish Circular</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Published Notices ({{ items|length }})</h3>
+    </div>
+
+    {% for a in items %}
+      <div class="notice-item">
+        <div class="notice-top">
+          <strong>{{ a.title }}</strong>
+          <span class="pill {{ 'urgent' if a.priority == 'Urgent' else '' }}">{{ a.priority }}</span>
+        </div>
+        <p>{{ a.body }}</p>
+        <small>
+          Audience: {{ a.audience_type }}{% if a.audience_value %} ({{ a.audience_value }}){% endif %}
+          · Issued by {{ a.created_by }}
+          · {{ a.created_at.strftime('%d %b %Y, %I:%M %p') }}
+        </small>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <b>No circulars published for your audience.</b>
+        <small>Notices targeted to your department or class will appear here.</small>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+function toggleAudienceValue() {
+  const type = document.getElementById('audience-type').value;
+  const wrap = document.getElementById('audience-val-wrap');
+  const input = document.getElementById('audience-value');
+  if (type === 'Institute') {
+    wrap.style.display = 'none';
+    input.required = false;
+    input.value = '';
+  } else {
+    wrap.style.display = 'block';
+    input.required = true;
+    input.placeholder = type === 'Department' ? 'e.g., ISE or Basic Science' : (type === 'Semester' ? 'e.g., 5th' : 'e.g., A');
+  }
+}
+</script>
+{% endblock %}

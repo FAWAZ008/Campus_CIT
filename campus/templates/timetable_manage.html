@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Timetable Scheduler | CampusCIT{% endblock %}
+{% block heading %}Master Weekly Timetable & Faculty Scheduling{% endblock %}
+{% block breadcrumb %}Timetable Scheduler{% endblock %}
+{% block content %}
+
+<div class="content-grid">
+  <div class="right-stack">
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Upload CIT Department Timetable (.xlsx / .csv)</h3>
+        <a class="text-link" href="{{ url_for('main.timetable_sample_csv') }}">Download Template ↓</a>
+      </div>
+      <p class="muted" style="margin-bottom: 14px;">
+        Uploading replaces the target section's weekly master timetable and syncs course codes, faculty initials, merged labs, and room allocations across all portals.
+      </p>
+      <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="upload_csv">
+
+        {% if not scoped_dept %}
+        <label>Target Department
+          <select name="upload_department" required>
+            {% for block, depts in departments.items() %}
+              {% for d in depts %}
+                <option value="{{ d }}">{{ block }} – {{ d }}</option>
+              {% endfor %}
+            {% endfor %}
+          </select>
+        </label>
+        {% endif %}
+
+        <label>Select CIT Timetable (PDF, Image, Excel, or CSV)
+  <input type="file" name="timetable_csv" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.csv" required>
+</label>
+
+        <button class="btn primary full" type="submit">Upload & Sync Master Timetable</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Add Weekly Recurring Slot</h3>
+      </div>
+      <form method="post">
+        <input type="hidden" name="action" value="single_entry">
+
+        <label>Department
+          {% if scoped_dept %}
+            <input type="text" name="department" value="{{ scoped_dept }}" readonly>
+          {% else %}
+            <select name="department" required>
+              {% for block, depts in departments.items() %}
+                {% for d in depts %}
+                  <option value="{{ d }}">{{ block }} – {{ d }}</option>
+                {% endfor %}
+              {% endfor %}
+            </select>
+          {% endif %}
+        </label>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <label>Semester
+            <select name="semester" required>
+              {% if scoped_dept %}
+                {% for s in department_semesters.get(scoped_dept, ['3rd', '5th', '7th']) %}
+                  <option value="{{ s }}">{{ s }} Semester</option>
+                {% endfor %}
+              {% else %}
+                <option value="1st">1st Semester (Basic Science)</option>
+                <option value="3rd">3rd Semester</option>
+                <option value="5th" selected>5th Semester</option>
+                <option value="7th">7th Semester</option>
+              {% endif %}
+            </select>
+          </label>
+
+          <label>Section / Division
+            <select name="section" required>
+              <option value="A">Section A</option>
+              <option value="B">Section B</option>
+              <option value="C">Section C</option>
+              <option value="D">Section D</option>
+              <option value="E">Section E</option>
+              <option value="F">Section F</option>
+            </select>
+          </label>
+        </div>
+
+        <label>Day of Week
+          <select name="day_of_week" required>
+            <option value="0">Monday</option>
+            <option value="1">Tuesday</option>
+            <option value="2">Wednesday</option>
+            <option value="3">Thursday</option>
+            <option value="4">Friday</option>
+            <option value="5">Saturday</option>
+          </select>
+        </label>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <label>Start Time (CIT Slot)
+            <input type="time" name="start_time" value="08:30" required>
+          </label>
+          <label>End Time (CIT Slot)
+            <input type="time" name="end_time" value="09:25" required>
+          </label>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 12px;">
+          <label>Course Code
+            <input type="text" name="course_code" placeholder="e.g., CS301">
+          </label>
+          <label>Subject / Lab Title
+            <input type="text" name="subject" placeholder="e.g., Machine Learning" required>
+          </label>
+        </div>
+
+        <label>Assign Professor / Faculty
+          <input type="text" name="faculty_name" list="faculty-options" placeholder="Select or enter professor name" required>
+          <datalist id="faculty-options">
+            {% for f in faculty_list %}
+              <option value="{{ f.name }}">
+            {% endfor %}
+          </datalist>
+        </label>
+
+        <label>Classroom / Laboratory Venue
+          <select name="venue_id" required>
+            {% for v in venues %}
+              <option value="{{ v.id }}">{{ v.block }} Block – {{ v.name }} ({{ v.floor }} Floor)</option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <button class="btn secondary full" type="submit">Add Weekly Slot</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Active Master Weekly Schedule ({{ weekly_entries|length }} Slots)</h3>
+    </div>
+
+    {% if weekly_entries %}
+      <table>
+        <thead>
+          <tr>
+            <th>Day & Slot</th>
+            <th>Class</th>
+            <th>Course & Faculty</th>
+            <th>Venue</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in weekly_entries %}
+          <tr>
+            <td class="nowrap">
+              <strong>{{ e.day_name }}</strong><br>
+              <small class="muted">{{ e.start_time }} – {{ e.end_time }}</small>
+            </td>
+            <td>
+              <strong>{{ e.department }}</strong><br>
+              <small class="muted">{{ e.semester }} Sec {{ e.section }}</small>
+            </td>
+            <td>
+              <strong>{% if e.course_code %}{{ e.course_code }}: {% endif %}{{ e.subject }}</strong><br>
+              <small class="muted">{{ e.faculty_name }}</small>
+            </td>
+            <td>{{ e.venue.block }} – {{ e.venue.name }}</td>
+            <td>
+              <form method="post" action="{{ url_for('main.timetable_delete', entry_id=e.id) }}">
+                <button class="btn-logout" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty-state">
+        <b>No weekly slots configured yet.</b>
+        <small>Upload a CIT Excel/CSV timetable or add recurring slots on the left.</small>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

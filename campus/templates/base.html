@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CampusCIT{% endblock %} | Cambridge Institute of Technology</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+{% if current_user.is_authenticated %}
+<div class="cit-shell">
+  <div class="cit-top-strip">
+    <div class="cit-container strip-inner">
+      <span>Affiliated to VTU, Belagavi  |  Approved by AICTE, New Delhi  |  Accredited by NAAC</span>
+      <span>K.R. Puram, Bengaluru – 560036</span>
+    </div>
+  </div>
+
+  <header class="cit-header">
+    <div class="cit-container header-inner">
+      <a class="cit-brand" href="{{ url_for('main.dashboard') }}">
+        <div class="cit-logo-box">CIT</div>
+        <div class="cit-title-group">
+          <span class="inst-name">CAMBRIDGE INSTITUTE OF TECHNOLOGY</span>
+          <strong>CampusCIT — Academic & Campus Operations</strong>
+        </div>
+      </a>
+
+      <div class="cit-account">
+        <div class="account-info">
+          <span class="account-name">{{ current_user.name }}</span>
+          <span class="account-role">{{ current_user.role.replace('_', ' ')|title }}{% if current_user.department %} · {{ current_user.department }}{% endif %}</span>
+        </div>
+        <a class="btn-logout" href="{{ url_for('auth.logout') }}">Logout</a>
+      </div>
+    </div>
+
+    <nav class="cit-navbar">
+      <div class="cit-container nav-links">
+        <a class="{{ 'active' if request.endpoint == 'main.dashboard' else '' }}" href="{{ url_for('main.dashboard') }}">Dashboard</a>
+        <a class="{{ 'active' if request.endpoint == 'main.venues' else '' }}" href="{{ url_for('main.venues') }}">Venues & Classrooms</a>
+        {% if current_user.role in ['faculty','hod','admin'] %}
+        <a class="{{ 'active' if request.endpoint in ['main.attendance','main.session_detail'] else '' }}" href="{{ url_for('main.attendance') }}">Attendance</a>
+        {% endif %}
+        {% if current_user.role == 'student' %}
+        <a class="{{ 'active' if request.endpoint == 'main.my_attendance' else '' }}" href="{{ url_for('main.my_attendance') }}">My Attendance</a>
+        {% endif %}
+        {% if current_user.role in ['hod','hod_assistant','admin'] %}
+        <a class="{{ 'active' if request.endpoint == 'main.timetable_manage' else '' }}" href="{{ url_for('main.timetable_manage') }}">Timetable Scheduler</a>
+        {% endif %}
+        {% if current_user.role == 'admin' %}
+        <a class="{{ 'active' if request.endpoint == 'main.manage_users' else '' }}" href="{{ url_for('main.manage_users') }}">User Approvals</a>
+        {% endif %}
+        <a class="{{ 'active' if request.endpoint == 'main.announcements' else '' }}" href="{{ url_for('main.announcements') }}">Circulars & Notices</a>
+      </div>
+    </nav>
+  </header>
+
+  <div class="cit-page-bar">
+    <div class="cit-container page-bar-inner">
+      <h1>{% block heading %}Dashboard{% endblock %}</h1>
+      <span class="breadcrumb">CampusCIT › {% block breadcrumb %}Overview{% endblock %}</span>
+    </div>
+  </div>
+
+  <main class="cit-container page-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="cit-footer">
+    <div class="cit-container footer-inner">
+      <span>© 2026 Cambridge Institute of Technology, K.R. Puram, Bengaluru – 560036. All Rights Reserved.</span>
+      <span>CampusCIT ERP & Operations Portal</span>
+    </div>
+  </footer>
+</div>
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

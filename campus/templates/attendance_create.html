@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}QR Attendance | CampusCIT{% endblock %}
+{% block heading %}Generate Classroom QR Attendance Session{% endblock %}
+{% block breadcrumb %}Attendance{% endblock %}
+{% block content %}
+
+<div style="max-width: 640px; margin: 0 auto;">
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Start New Attendance Session</h3>
+            <span class="pill">15m Classroom · 20m Lab · 50m Library</span>
+
+    </div>
+
+    <form method="post">
+      <label>Department
+        <select name="department" id="dept-select" onchange="updateSemesters()" required>
+          {% for block, depts in departments.items() %}
+            {% for d in depts %}
+              <option value="{{ d }}" {{ 'selected' if current_user.department == d else '' }}>{{ block }} Block – {{ d }}</option>
+            {% endfor %}
+          {% endfor %}
+        </select>
+      </label>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <label>Semester
+          <select name="semester" id="sem-select" required>
+            <option value="1st">1st Semester</option>
+            <option value="3rd">3rd Semester</option>
+            <option value="5th" selected>5th Semester</option>
+            <option value="7th">7th Semester</option>
+          </select>
+        </label>
+
+        <label>Section / Division
+          <select name="section" required>
+            <option value="A">Section A</option>
+            <option value="B">Section B</option>
+            <option value="C">Section C</option>
+            <option value="D">Section D</option>
+            <option value="E">Section E</option>
+            <option value="F">Section F</option>
+          </select>
+        </label>
+      </div>
+
+      <label>Subject / Course Title
+        <input type="text" name="subject" placeholder="e.g., Machine Learning / Software Design Studio" required>
+      </label>
+
+      <label>Classroom / Laboratory Venue
+        <select name="venue_id" required>
+          {% for v in venues %}
+            <option value="{{ v.id }}">{{ v.block }} Block – {{ v.name }} ({{ v.floor }} Floor)</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <button class="btn primary full" type="submit">Generate Live QR Code</button>
+    </form>
+  </div>
+</div>
+
+<script>
+const deptSemesters = {{ department_semesters|tojson }};
+function updateSemesters() {
+  const dept = document.getElementById('dept-select').value;
+  const semSelect = document.getElementById('sem-select');
+  const allowed = deptSemesters[dept] || ['3rd', '5th', '7th'];
+  semSelect.innerHTML = allowed.map(s => `<option value="${s}">${s} Semester</option>`).join('');
+}
+updateSemesters();
+</script>
+{% endblock %}

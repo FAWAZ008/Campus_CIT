@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}Register College ID | CampusCIT{% endblock %}
+{% block auth_content %}
+<div class="login-shell">
+  <div class="cit-top-strip">
+    <div class="cit-container strip-inner">
+      <span>CAMBRIDGE INSTITUTE OF TECHNOLOGY · K.R. PURAM, BENGALURU – 560036</span>
+      <span>Affiliated to VTU, Belagavi · Approved by AICTE</span>
+    </div>
+  </div>
+
+  <header class="cit-header">
+    <div class="cit-container header-inner">
+      <div class="cit-brand">
+        <div class="cit-logo-box">CIT</div>
+        <div class="cit-title-group">
+          <span class="inst-name">CAMBRIDGE INSTITUTE OF TECHNOLOGY</span>
+          <strong>CampusCIT — Academic & Campus Operations</strong>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="login-main">
+    <div class="login-box" style="max-width: 460px;">
+      <div class="login-box-head">
+        <h2>Request Institutional Access</h2>
+        <p>Register using your official <strong>@cambridge.edu.in</strong> email ID. Access activates after Administrator approval.</p>
+      </div>
+
+      <form method="post">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+          {% endfor %}
+        {% endwith %}
+
+        <label>Full Name (as per college records)
+          <input name="name" type="text" placeholder="e.g., Ms. Kavya V R / Rahul Sharma" required>
+        </label>
+
+        <label>Official College Email ID
+          <input name="email" type="email" placeholder="username@cambridge.edu.in" required>
+        </label>
+
+        <label>Institutional Role
+          <select name="role" id="role-select" onchange="toggleStudentFields()" required>
+            <option value="faculty">Faculty / Professor</option>
+            <option value="hod">Head of Department (HOD)</option>
+            <option value="hod_assistant">HOD Assistant</option>
+            <option value="student">Student</option>
+          </select>
+        </label>
+
+        <label>Department
+          <select name="department" id="dept-select" onchange="updateRegSemesters()" required>
+            {% for block, depts in departments.items() %}
+              {% for d in depts %}
+                <option value="{{ d }}">{{ block }} Block – {{ d }}</option>
+              {% endfor %}
+            {% endfor %}
+          </select>
+        </label>
+
+        <div id="student-fields" style="display: none; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <label>Semester
+            <select name="semester" id="sem-select">
+              <option value="1st">1st Semester</option>
+              <option value="3rd">3rd Semester</option>
+              <option value="5th">5th Semester</option>
+              <option value="7th">7th Semester</option>
+            </select>
+          </label>
+
+          <label>Section
+            <select name="section">
+              <option value="A">Section A</option>
+              <option value="B">Section B</option>
+              <option value="C">Section C</option>
+              <option value="D">Section D</option>
+              <option value="E">Section E</option>
+              <option value="F">Section F</option>
+            </select>
+          </label>
+        </div>
+
+        <label>Create Password
+          <input name="password" type="password" placeholder="Choose a strong password" required>
+        </label>
+
+        <button class="btn primary full" type="submit">Submit for Admin Approval</button>
+      </form>
+
+      <div class="quick-access" style="text-align: center;">
+        Already approved? <a class="text-link" href="{{ url_for('auth.login') }}">Back to Portal Sign In</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="cit-footer">
+    <div class="cit-container footer-inner">
+      <span>© 2026 Cambridge Institute of Technology, K.R. Puram, Bengaluru – 560036.</span>
+      <span>CampusCIT ERP & Operations Portal</span>
+    </div>
+  </footer>
+</div>
+
+<script>
+const regDeptSemesters = {{ department_semesters|tojson }};
+function toggleStudentFields() {
+  const role = document.getElementById('role-select').value;
+  document.getElementById('student-fields').style.display = (role === 'student') ? 'grid' : 'none';
+}
+function updateRegSemesters() {
+  const dept = document.getElementById('dept-select').value;
+  const semSelect = document.getElementById('sem-select');
+  const allowed = regDeptSemesters[dept] || ['3rd', '5th', '7th'];
+  semSelect.innerHTML = allowed.map(s => `<option value="${s}">${s} Semester</option>`).join('');
+}
+toggleStudentFields();
+updateRegSemesters();
+</script>
+{% endblock %}
