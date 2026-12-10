@@ -411,6 +411,27 @@ def _extract_timetable_offline(ext, file_bytes):
     return _parse_timetable_raw_text(reconstructed)
 
 
+import gc
+import io
+
+def _shrink_image_for_ocr(image_bytes: bytes, max_width: int = 1200) -> bytes:
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        if img.width > max_width:
+            ratio = max_width / float(img.width)
+            img = img.resize((max_width, int(img.height * ratio)), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+        data = buf.getvalue()
+        img.close()
+        del img, buf
+        gc.collect()
+        return data
+    except Exception:
+        return image_bytes
+
+
 def _extract_timetable_via_gemini(filename, file_bytes, department):
     """Uses Gemini if a valid API key is set; otherwise runs 100% offline PDF/OCR extraction."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -464,7 +485,13 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
         except ImportError:
             pass
 
-    return _extract_timetable_offline(ext, file_bytes)
+    if ext in (".png", ".jpg", ".jpeg", ".webp"):
+        file_bytes = _shrink_image_for_ocr(file_bytes)
+
+    res = _extract_timetable_offline(ext, file_bytes)
+    gc.collect()
+    return res
+
 
 
 
