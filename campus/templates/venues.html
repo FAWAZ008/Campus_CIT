@@ -308,26 +308,12 @@
               {% endfor %}
             </div>
           </details>
-                    {% if slot_list %}
-          <details class="venue-schedule-drawer">
-            <summary>View {{ slot_list|length }} Weekly Bookings ▾</summary>
-            <div class="venue-slot-list">
-              {% for b in slot_list %}
-              <div class="venue-slot-item">
-                <strong>{{ b.day_name[:3] }} {{ b.start_time }}–{{ b.end_time }}</strong> ·
-                {{ b.department }} {{ b.semester }} Sec {{ b.section }}<br>
-                <span class="muted">{{ b.subject }} ({{ b.faculty_name }})</span>
-              </div>
-              {% endfor %}
-            </div>
-          </details>
           {% else %}
           <div style="font-size: 12px; color: #64748b; padding: 4px 0;">
             No recurring classes assigned this week.
           </div>
           {% endif %}
 
-          <!-- REPLACE THE OLD SINGLE "Book This Venue" BUTTON BLOCK RIGHT HERE -->
           {% if current_user.role in ('faculty', 'hod', 'hod_assistant', 'admin') %}
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
             <button type="button" class="btn secondary" style="padding: 6px 8px; font-size: 12px;"
@@ -339,21 +325,6 @@
               {% if v.latitude %}Update GPS ✓{% else %}Set GPS Pin{% endif %}
             </button>
           </div>
-          {% endif %}
-        </div>
-      </div>
-      {% endfor %}
-          {% else %}
-          <div style="font-size: 12px; color: #64748b; padding: 4px 0;">
-            No recurring classes assigned this week.
-          </div>
-          {% endif %}
-
-          {% if current_user.role in ('faculty', 'hod', 'hod_assistant', 'admin') %}
-          <button type="button" class="btn secondary full" style="padding: 6px 10px; font-size: 12.5px;"
-                  onclick="selectVenueForBooking('{{ v.id }}')">
-            Book This Venue →
-          </button>
           {% endif %}
         </div>
       </div>
@@ -415,7 +386,8 @@
       document.getElementById('booking-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }
-    function calibrateVenueGPS(venueId, venueName) {
+
+  function calibrateVenueGPS(venueId, venueName) {
     if (!navigator.geolocation) {
       alert('Geolocation is not supported on this device.');
       return;
@@ -447,6 +419,5 @@
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   }
-
 </script>
 {% endblock %}
