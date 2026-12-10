@@ -452,9 +452,8 @@ def _extract_timetable_offline(ext, file_bytes):
     )
     return _parse_timetable_raw_text(reconstructed)
 
-
 def _extract_timetable_via_gemini(filename, file_bytes, department):
-    """Uses Gemini when GEMINI_API_KEY is set; shows the exact API error instead of silently falling back to OOM OCR."""
+    """Uses Gemini when GEMINI_API_KEY is set; uses v1beta and auto-discovers available Flash models."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     ext = os.path.splitext(filename.lower())[1]
 
@@ -488,9 +487,21 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
             "and semester is one of '1st', '3rd', '5th', '7th'."
         )
 
-        client = genai.Client(api_key=api_key)
-        last_err = "Unknown Gemini error"
-        for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+        client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+
+        # Build candidate list starting with standard Flash models + any generateContent models on this key
+        candidates = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"]
+        try:
+            for m in client.models.list():
+                name = getattr(m, "name", "").replace("models/", "")
+                methods = getattr(m, "supported_generation_methods", []) or []
+                if "flash" in name and ("generateContent" in methods or not methods) and name not in candidates:
+                    candidates.append(name)
+        except Exception:
+            pass
+
+        errors = []
+        for model_name in candidates[:5]:
             try:
                 response = client.models.generate_content(
                     model=model_name,
@@ -511,10 +522,10 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
                     data = {"semester": "5th", "section": "A", "room_no": "", "effective_from": "", "slots": data}
                 return data, None
             except Exception as exc:
-                last_err = f"{model_name}: {exc}"
+                errors.append(f"{model_name}: {exc}")
                 continue
 
-        return None, f"Gemini extraction failed ({last_err}). Check GEMINI_API_KEY in Render Environment."
+        return None, f"Gemini extraction failed: {' | '.join(errors[:2])}"
 
     if os.environ.get("RENDER"):
         return None, "GEMINI_API_KEY is not active on Render yet. Save GEMINI_API_KEY in Render Environment or upload a .csv/.xlsx file."
@@ -522,6 +533,7 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
     res = _extract_timetable_offline(ext, file_bytes)
     gc.collect()
     return res
+
 
 
 
