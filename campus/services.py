@@ -485,8 +485,8 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
         except ImportError:
             pass
 
-    if ext in (".png", ".jpg", ".jpeg", ".webp"):
-        file_bytes = _shrink_image_for_ocr(file_bytes)
+        if os.environ.get("RENDER") and ext in (".png", ".jpg", ".jpeg", ".webp", ".pdf"):
+        return [], "On Render Free tier (512MB RAM), please upload your timetable as an .xlsx or .csv file to prevent memory crashes."
 
     res = _extract_timetable_offline(ext, file_bytes)
     gc.collect()
