@@ -454,7 +454,7 @@ def _extract_timetable_offline(ext, file_bytes):
 
 
 def _extract_timetable_via_gemini(filename, file_bytes, department):
-    """Uses Gemini if a valid API key is set; otherwise runs 100% offline PDF/OCR extraction."""
+    """Uses Gemini when GEMINI_API_KEY is set; shows the exact API error instead of silently falling back to OOM OCR."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     ext = os.path.splitext(filename.lower())[1]
 
@@ -462,53 +462,67 @@ def _extract_timetable_via_gemini(filename, file_bytes, department):
         try:
             from google import genai
             from google.genai import types
+        except ImportError as exc:
+            return None, f"google-genai package missing on server: {exc}"
 
-            mime_map = {
-                ".pdf": "application/pdf",
-                ".png": "image/png",
-                ".jpg": "image/jpeg",
-                ".jpeg": "image/jpeg",
-                ".webp": "image/webp",
-            }
-            mime_type = mime_map.get(ext, "application/pdf")
+        mime_map = {
+            ".pdf": "application/pdf",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+        }
+        mime_type = mime_map.get(ext, "image/jpeg")
 
-            prompt = (
-                f"Extract the college weekly timetable for the {department} department from this document/image. "
-                "Convert all times to 24-hour HH:MM format (e.g., 1.10-2.05 PM -> start_time '13:10', end_time '14:05'). "
-                "For merged 2-hour lab slots, use the full combined start_time and end_time. "
-                "Resolve course codes and faculty initials using the legend at the bottom of the timetable. "
-                "Skip Tea Break, Lunch Break, LIBRARY, COUNSELLING, Training and Placement, and Saturday calendar notes. "
-                "Return ONLY valid JSON matching this exact structure: "
-                '{"semester": "5th", "section": "B", "room_no": "202", "effective_from": "16-09-2026", '
-                '"slots": [{"day_of_week": 0, "start_time": "08:30", "end_time": "09:25", '
-                '"course_code": "CS303", "subject": "Computer Networks", "faculty_name": "Mr. Santosh M"}]} '
-                "where day_of_week is 0=Monday, 1=Tuesday, 2=Wednesday, 3=Thursday, 4=Friday, 5=Saturday, "
-                "and semester is one of '1st', '3rd', '5th', '7th'."
-            )
+        prompt = (
+            f"Extract the college weekly timetable for the {department} department from this document/image. "
+            "Convert all times to 24-hour HH:MM format (e.g., 1.10-2.05 PM -> start_time '13:10', end_time '14:05'). "
+            "For merged 2-hour lab slots, use the full combined start_time and end_time. "
+            "Resolve course codes and faculty initials using the legend at the bottom of the timetable. "
+            "Skip Tea Break, Lunch Break, LIBRARY, COUNSELLING, Training and Placement, and Saturday calendar notes. "
+            "Return ONLY valid JSON matching this exact structure: "
+            '{"semester": "5th", "section": "A", "room_no": "201", "effective_from": "16-09-2026", '
+            '"slots": [{"day_of_week": 0, "start_time": "08:30", "end_time": "09:25", '
+            '"course_code": "CS303", "subject": "Computer Networks", "faculty_name": "Dr. Loganathan D"}]} '
+            "where day_of_week is 0=Monday, 1=Tuesday, 2=Wednesday, 3=Thursday, 4=Friday, 5=Saturday, "
+            "and semester is one of '1st', '3rd', '5th', '7th'."
+        )
 
-            client = genai.Client(api_key=api_key)
-            for model_name in ("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"):
-                try:
-                    response = client.models.generate_content(
-                        model=model_name,
-                        contents=[
-                            types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
-                            prompt,
-                        ],
-                        config=types.GenerateContentConfig(
-                            response_mime_type="application/json",
-                            temperature=0.1,
-                        ),
-                    )
-                    return json.loads(response.text), None
-                except Exception:
-                    continue
-        except ImportError:
-            pass
+        client = genai.Client(api_key=api_key)
+        last_err = "Unknown Gemini error"
+        for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
+                        prompt,
+                    ],
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.1,
+                    ),
+                )
+                raw = (response.text or "").strip()
+                if raw.startswith("```"):
+                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I)
+                data = json.loads(raw)
+                if isinstance(data, list):
+                    data = {"semester": "5th", "section": "A", "room_no": "", "effective_from": "", "slots": data}
+                return data, None
+            except Exception as exc:
+                last_err = f"{model_name}: {exc}"
+                continue
+
+        return None, f"Gemini extraction failed ({last_err}). Check GEMINI_API_KEY in Render Environment."
+
+    if os.environ.get("RENDER"):
+        return None, "GEMINI_API_KEY is not active on Render yet. Save GEMINI_API_KEY in Render Environment or upload a .csv/.xlsx file."
 
     res = _extract_timetable_offline(ext, file_bytes)
     gc.collect()
     return res
+
 
 
 def _publish_timetable_announcement(department, semester, section, wef, slot_count, author_name):
